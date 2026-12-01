@@ -43,7 +43,7 @@ This importer reads a TV Time CSV export, intelligently matches movies and TV ep
 Clone the repository:
 
 ```bash
-git clone https://github.com/<username>/tvtime-to-trakt.git
+git clone https://github.com/NaBil-GHE/tvtime-to-trakt.git
 cd tvtime-to-trakt
 ```
 
@@ -278,3 +278,5 @@ TV Time and Trakt are trademarks of their respective owners.
 ## License
 
 MIT
+
+
