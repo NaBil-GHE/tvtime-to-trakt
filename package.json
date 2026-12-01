@@ -13,7 +13,8 @@
     "import": "node index.js",
     "import:dry": "node index.js --dry-run",
     "import:resume": "node index.js --resume",
-    "cache:clear": "node index.js --cache-clear"
+    "cache:clear": "node index.js --cache-clear",
+    "test": "node --test"
   },
   "keywords": [
     "trakt",

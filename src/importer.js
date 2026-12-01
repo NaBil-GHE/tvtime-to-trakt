@@ -51,6 +51,7 @@ class Importer {
 
         this.lastProcessedIndex = 0;
         this.existingWatches = new Set();
+        this.existingEpisodeIds = new Set();
     }
 
     /**
@@ -88,6 +89,9 @@ class Importer {
                 if (item.show && item.episode) {
                     const key = `${item.show.ids.trakt}_S${item.episode.season}E${item.episode.number}`;
                     this.existingWatches.add(key);
+                    if (item.episode.ids?.trakt) {
+                        this.existingEpisodeIds.add(item.episode.ids.trakt);
+                    }
                 }
             }
 
@@ -193,9 +197,9 @@ class Importer {
             const mediaType = isMovie ? 'movies' : 'shows';
 
             // Search for the item
-            const item = await search.find(row, mediaType);
+            const match = await search.find(row, mediaType);
 
-            if (!item) {
+            if (!match) {
                 this.stats.skipped++;
                 this.logs.skipped.push({
                     rowNumber: rowNum,
@@ -210,10 +214,13 @@ class Importer {
                 }
                 return;
             }
+            const { item, type: itemType } = match;
 
             // Check for duplicates
             let isDuplicate = false;
-            if (isMovie) {
+            if (itemType === 'episode') {
+                isDuplicate = this.existingEpisodeIds.has(item.ids.trakt);
+            } else if (isMovie) {
                 isDuplicate = this.existingWatches.has(`movie_${item.ids.trakt}`);
             } else {
                 isDuplicate = this.existingWatches.has(
@@ -238,7 +245,7 @@ class Importer {
             }
 
             // Build payload
-            const payload = this.buildPayload(row, item, isMovie);
+            const payload = this.buildPayload(row, item, isMovie, itemType);
 
             // Dry run: just log what would be done
             if (this.options.dryRun) {
@@ -260,6 +267,9 @@ class Importer {
 
             // Actually import to Trakt
             await trakt.addToHistory(payload);
+            if (itemType === 'episode') {
+                this.existingEpisodeIds.add(item.ids.trakt);
+            }
 
             // Add rating if provided
             if (row.rating) {
@@ -269,7 +279,7 @@ class Importer {
                         await trakt.rateItem(
                             item.ids.trakt,
                             rating,
-                            isMovie ? 'movie' : 'show'
+                            isMovie ? 'movie' : itemType
                         );
                     } catch (error) {
                         console.error(`Failed to rate ${row.title}:`, error.message);
@@ -315,7 +325,7 @@ class Importer {
     /**
      * Build Trakt sync payload
      */
-    buildPayload(row, item, isMovie) {
+    buildPayload(row, item, isMovie, itemType) {
         if (isMovie) {
             return {
                 movies: [
@@ -326,6 +336,17 @@ class Importer {
                 ]
             };
         } else {
+            if (itemType === 'episode') {
+                return {
+                    episodes: [
+                        {
+                            ids: { trakt: item.ids.trakt },
+                            watched_at: row.watched_at
+                        }
+                    ]
+                };
+            }
+
             return {
                 shows: [
                     {
