@@ -10,6 +10,7 @@ This importer reads a TV Time CSV export, intelligently matches movies and TV ep
 
 - Import TV Time CSV exports
 - Import TV episodes
+- Import episodes directly by their TMDB ID
 - Import movies
 - Preserve original watch timestamps (`watched_at`)
 - Intelligent title matching
@@ -158,6 +159,8 @@ The importer searches using the following priority:
 4. Exact title
 5. Title + year
 6. Fuzzy title
+
+For episode rows, a TMDB ID matching an individual episode is looked up first and imported directly. If it does not match an episode, the importer retains its existing show-ID plus season/episode behavior.
 
 Imports are skipped when confidence is too low.
 

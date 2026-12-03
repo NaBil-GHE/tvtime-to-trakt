@@ -23,18 +23,29 @@ class Search {
         if (cache.has(cacheKey)) {
             const cached = cache.get(cacheKey);
             if (cached.notFound) return null;
-            return cached.result;
+            return {
+                item: cached.result,
+                type: cached.resultType || (mediaType === 'movies' ? 'movie' : 'show')
+            };
         }
 
         // Try ID-based matching (highest priority)
         let result = null;
+        let resultType = mediaType === 'movies' ? 'movie' : 'show';
 
-        if (row.tvdb_id) {
-            result = await this.findByTvdbId(row.tvdb_id, mediaType);
-        } else if (row.tmdb_id) {
-            result = await this.findByTmdbId(row.tmdb_id, mediaType);
-        } else if (row.imdb_id) {
-            result = await this.findByImdbId(row.imdb_id, mediaType);
+        if (row.media_type === 'episode' && row.tmdb_id) {
+            result = await this.findByEpisodeTmdbId(row.tmdb_id);
+            if (result) resultType = 'episode';
+        }
+
+        if (!result) {
+            if (row.tvdb_id) {
+                result = await this.findByTvdbId(row.tvdb_id, mediaType);
+            } else if (row.tmdb_id) {
+                result = await this.findByTmdbId(row.tmdb_id, mediaType);
+            } else if (row.imdb_id) {
+                result = await this.findByImdbId(row.imdb_id, mediaType);
+            }
         }
 
         // Fall back to title-based search
@@ -44,12 +55,34 @@ class Search {
 
         // Cache the result (even if not found)
         if (result) {
-            cache.set(cacheKey, { result });
+            cache.set(cacheKey, { result, resultType });
         } else {
             cache.set(cacheKey, { notFound: true });
         }
 
-        return result;
+        return result ? { item: result, type: resultType } : null;
+    }
+
+    /**
+     * Find an episode by its TMDB ID
+     */
+    async findByEpisodeTmdbId(tmdbId) {
+        try {
+            const response = await trakt.get('/search', {
+                params: {
+                    query: tmdbId,
+                    id_type: 'tmdb',
+                    type: 'episode'
+                }
+            });
+
+            if (response.data && response.data.length > 0) {
+                return response.data[0].episode;
+            }
+        } catch (error) {
+            console.error(`Episode TMDB lookup failed for ID ${tmdbId}:`, error.message);
+        }
+        return null;
     }
 
     /**
@@ -181,10 +214,11 @@ class Search {
      * Generate cache key for a row
      */
     getCacheKey(row, mediaType) {
-        if (row.tvdb_id) return `tvdb_${row.tvdb_id}`;
-        if (row.tmdb_id) return `tmdb_${row.tmdb_id}`;
-        if (row.imdb_id) return `imdb_${row.imdb_id}`;
-        return `${mediaType}_${normalizeTitle(row.title)}_${row.year || 'unknown'}`;
+        const keyPrefix = row.media_type === 'episode' ? 'episode_' : '';
+        if (row.tvdb_id) return `${keyPrefix}tvdb_${row.tvdb_id}`;
+        if (row.tmdb_id) return `${keyPrefix}tmdb_${row.tmdb_id}`;
+        if (row.imdb_id) return `${keyPrefix}imdb_${row.imdb_id}`;
+        return `${keyPrefix}${mediaType}_${normalizeTitle(row.title)}_${row.year || 'unknown'}`;
     }
 
     /**
